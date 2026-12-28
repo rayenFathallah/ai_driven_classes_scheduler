@@ -115,16 +115,25 @@ def find_target(text: str, context: CopilotContext) -> tuple[str, str] | None:
         for part in (" ".join(parts[1:]), parts[-1] if parts else ""):
             if len(part) >= 4 and _contains(text, part):
                 return "TEACHER", part
-    for kind, names in (("CLASS", context.classes), ("ROOM", [r["name"] for r in context.rooms]),
-                        ("SUBJECT", context.subjects)):
+    for kind, names in (("CLASS", context.classes), ("ROOM", [r["name"] for r in context.rooms])):
         for name in sorted(names, key=len, reverse=True):
             if _contains(text, name):
                 return kind, name
-    for room_type, pattern in (("GYM", r"\b(?:gym|gymnase|sport)\b|الرياضه"),
-                               ("LAB_PHYSICS", r"\blabos? (?:de )?physique\b|\bphysics labs?\b"),
-                               ("LAB_INFO", r"\b(?:labos?|salles?) (?:d')?info(?:rmatique)?\b|\bcomputer labs?\b")):
+    # A lab phrase such as "labo SVT" names the room type even when SVT is a subject.
+    for room_type, pattern in (
+        ("LAB_PHYSICS", r"\blabo(?:ratoire)?s? (?:de )?(?:sciences )?physiques?\b|\bphysics labs?\b"),
+        ("LAB_INFO", r"\b(?:labos?|salles?) (?:d')?info(?:rmatique)?\b|\bcomputer (?:science )?labs?\b"),
+        ("LAB_SCIENCE", r"\blabo(?:ratoire)?s? (?:de )?(?:svt|sciences?)\b|\bscience labs?\b"),
+        ("LAB_TECH", r"\blabo(?:ratoire)?s? (?:de )?(?:tech|techno|technologie|techniques?)\b"
+                     r"|\b(?:tech|technical|technology) labs?\b"),
+    ):
         if re.search(pattern, text):
             return "ROOM_TYPE", room_type
+    for name in sorted(context.subjects, key=len, reverse=True):
+        if _contains(text, name):
+            return "SUBJECT", name
+    if re.search(r"\b(?:gym|gymnase|sport)\b|الرياضه", text):
+        return "ROOM_TYPE", "GYM"
     unknown = re.search(r"\b(?:mr|mme|m\.|mrs|ms|madame|monsieur|si|prof)\.?\s+([a-z][a-z' -]{2,30}?)"
                         r"(?=\s+(?:can|cannot|ne\b|ma\b|is\b|est\b|on\b|le\b|pas\b)|[,.]|$)", text)
     if unknown:

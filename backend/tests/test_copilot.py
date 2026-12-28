@@ -1,7 +1,8 @@
 import pytest
 
 from app.copilot import service
-from app.copilot.schema import Draft, DraftOperation
+from app.copilot.providers.heuristic import find_target
+from app.copilot.schema import CopilotContext, Draft, DraftOperation
 from app.core.errors import ConflictError
 from app.domain.models import ClassGroup, Requirement, Room, Roster, ScheduleMode, Teacher
 from app.services import constraints as constraint_service
@@ -44,6 +45,29 @@ def test_the_same_block_in_four_languages(school, text):
     assert rule["type"] == "BLOCK_TIME" and rule["is_hard"]
     assert rule["params"] == {"target_type": "TEACHER", "target_id": "t14", "days": [2],
                               "start_time": "08:00", "end_time": "10:00"}
+
+
+@pytest.mark.parametrize("text,room_type", [
+    ("Bloquer le labo SVT lundi matin", "LAB_SCIENCE"),
+    ("Block the science lab on Monday morning", "LAB_SCIENCE"),
+    ("Bloquer les laboratoires de technologie lundi matin", "LAB_TECH"),
+    ("Block the technical labs on Monday morning", "LAB_TECH"),
+    ("Block the computer science lab on Monday morning", "LAB_INFO"),
+    ("Bloquer le labo de sciences physiques lundi matin", "LAB_PHYSICS"),
+])
+def test_block_lab_types(school, text, room_type):
+    rule = only_rule(propose(school, text))
+    assert rule["type"] == "BLOCK_TIME" and rule["is_hard"]
+    assert rule["params"] == {"target_type": "ROOM_TYPE", "target_id": room_type, "days": [1],
+                              "start_time": None, "end_time": "12:00"}
+
+
+def test_lab_type_is_more_specific_than_a_subject_but_not_a_named_room():
+    context = CopilotContext(subjects=["SVT", "Technologie"], rooms=[{"name": "Labo SVT 2"}])
+    assert find_target("labo svt 2", context) == ("ROOM", "Labo SVT 2")
+    assert find_target("labo svt", context) == ("ROOM_TYPE", "LAB_SCIENCE")
+    assert find_target("labo de technologie", context) == ("ROOM_TYPE", "LAB_TECH")
+    assert find_target("svt", context) == ("SUBJECT", "SVT")
 
 
 def test_preferences_are_soft_and_pm_times_are_understood(school):
